@@ -8,6 +8,7 @@ defmodule Raffley.Tickets do
 
   alias Raffley.Tickets.Ticket
   alias Raffley.Accounts.Scope
+  alias Raffley.Raffles.Raffle
 
   @doc """
   Subscribes to scoped notifications about any ticket changes.
@@ -74,9 +75,9 @@ defmodule Raffley.Tickets do
       {:error, %Ecto.Changeset{}}
 
   """
-  def create_ticket(%Scope{} = scope, attrs) do
+  def create_ticket(%Scope{} = scope, %Raffle{} = raffle, attrs) do
     with {:ok, ticket = %Ticket{}} <-
-           %Ticket{}
+           %Ticket{raffle: raffle, price: raffle.ticket_price}
            |> Ticket.changeset(attrs, scope)
            |> Repo.insert() do
       broadcast_ticket(scope, {:created, ticket})

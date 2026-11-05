@@ -2,6 +2,9 @@ defmodule RaffleyWeb.RaffleLive.Show do
   use RaffleyWeb, :live_view
 
   alias Raffley.Raffles
+  alias Raffley.Tickets
+  alias Raffley.Tickets.Ticket
+
   import RaffleyWeb.CustomComponents
 
   on_mount {RaffleyWeb.UserAuth, :mount_current_scope}
@@ -15,7 +18,9 @@ defmodule RaffleyWeb.RaffleLive.Show do
     #   |> assign(:raffle, raffle)
     #   |> assign(:page_title, raffle.prize)
 
-    socket = assign(socket, :form, to_form(%{}))
+    changeset = Ecto.Changeset.change(%Ticket{})
+
+    socket = assign(socket, :form, to_form(changeset))
 
     {:ok, socket}
   end
@@ -69,7 +74,7 @@ defmodule RaffleyWeb.RaffleLive.Show do
           <div class="left">
             <div :if={@raffle.status == :open}>
               <%= if @current_scope do %>
-                <.form for={@form} id="ticket-form">
+                <.form for={@form} id="ticket-form" phx-change="validate" phx-submit="save">
                   <.input field={@form[:comment]} placeholder="Comment..." autofocus />
                   <.button>Get A Ticket</.button>
                 </.form>
@@ -127,5 +132,32 @@ defmodule RaffleyWeb.RaffleLive.Show do
       </.async_result>
     </section>
     """
+  end
+
+  def handle_event("validate", %{"ticket" => ticket_params}, socket) do
+    scope = socket.assigns.current_scope
+    changeset = Tickets.change_ticket(scope, %Ticket{user_id: scope.user.id}, ticket_params)
+
+    socket = assign(socket, :form, to_form(changeset, action: :validate))
+
+    {:noreply, socket}
+  end
+
+  def handle_event("save", %{"ticket" => ticket_params}, socket) do
+    %{raffle: raffle, current_scope: scope} = socket.assigns
+
+    case Tickets.create_ticket(scope, raffle, ticket_params) do
+      {:ok, _ticket} ->
+        changeset = Ecto.Changeset.change(%Ticket{})
+
+        socket = assign(socket, :form, to_form(changeset))
+
+        {:noreply, socket}
+
+      {:error, changeset} ->
+        socket = assign(socket, :form, to_form(changeset))
+
+        {:noreply, socket}
+    end
   end
 end

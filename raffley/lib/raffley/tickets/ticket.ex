@@ -15,7 +15,7 @@ defmodule Raffley.Tickets.Ticket do
   @doc false
   def changeset(ticket, attrs, user_scope) do
     ticket
-    |> cast(attrs, [:price, :comment])
+    |> cast(attrs, [:comment])
     |> validate_required([:price])
     |> validate_length(:comment, max: 100)
     |> assoc_constraint(:raffle)
