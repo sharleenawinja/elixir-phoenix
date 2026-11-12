@@ -80,6 +80,7 @@ defmodule Raffley.Tickets do
            %Ticket{raffle: raffle, price: raffle.ticket_price}
            |> Ticket.changeset(attrs, scope)
            |> Repo.insert() do
+      ticket = Repo.preload(ticket, :user)
       broadcast_ticket(scope, {:created, ticket})
       {:ok, ticket}
     end

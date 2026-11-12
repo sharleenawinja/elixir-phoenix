@@ -29,9 +29,14 @@ defmodule RaffleyWeb.RaffleLive.Show do
     # IO.inspect(self(), label: "HANDLE PARAMS")
     raffle = Raffles.get_raffle!(id)
 
+    tickets = Raffles.list_tickets(raffle)
+
     socket =
       socket
       |> assign(:raffle, raffle)
+      |> stream(:tickets, tickets)
+      |> assign(:ticket_count, Enum.count(tickets))
+      |> assign(:ticket_sum, Enum.sum_by(tickets, fn t -> t.price end))
       |> assign(:page_title, raffle.prize)
       # |> assign(:featured_raffles, Raffles.featured_raffles(raffle))
       |> assign_async(:featured_raffles, fn ->
@@ -49,6 +54,8 @@ defmodule RaffleyWeb.RaffleLive.Show do
     <pre :if={false}>
     <%= inspect(@featured_raffles, pretty: true) %>
     </pre>
+    <pre :if={false}>{inspect(@form.errors, pretty: true)}</pre>
+
     <Layouts.app flash={@flash}>
       <div class="raffle-show">
         <div class="raffle">
@@ -64,6 +71,9 @@ defmodule RaffleyWeb.RaffleLive.Show do
                 ${@raffle.ticket_price} / ticket
               </div>
             </header>
+            <div class="totals">
+              {@ticket_count} Tickets Sold &bull; ${@ticket_sum} Raised
+            </div>
             <div class="description">
               {@raffle.description}
             </div>
@@ -83,6 +93,13 @@ defmodule RaffleyWeb.RaffleLive.Show do
                   Log In To Get A Ticket
                 </.link>
               <% end %>
+            </div>
+            <div id="tickets" phx-update="stream">
+              <.ticket
+                :for={{dom_id, ticket} <- @streams.tickets}
+                ticket={ticket}
+                id={dom_id}
+              />
             </div>
           </div>
           <div class="right">
@@ -134,9 +151,40 @@ defmodule RaffleyWeb.RaffleLive.Show do
     """
   end
 
+  attr :id, :string, required: true
+  attr :ticket, Ticket, required: true
+
+  def ticket(assigns) do
+    ~H"""
+    <div class="ticket" id={@id}>
+      <span class="timeline"></span>
+      <section>
+        <div class="price-paid">
+          ${@ticket.price}
+        </div>
+        <div>
+          <span class="username">
+            {@ticket.user.username}
+          </span>
+          bought a ticket
+          <blockquote>
+            {@ticket.comment}
+          </blockquote>
+        </div>
+      </section>
+    </div>
+    """
+  end
+
   def handle_event("validate", %{"ticket" => ticket_params}, socket) do
     scope = socket.assigns.current_scope
-    changeset = Tickets.change_ticket(scope, %Ticket{user_id: scope.user.id}, ticket_params)
+
+    changeset =
+      Tickets.change_ticket(
+        scope,
+        %Ticket{user_id: scope.user.id, price: socket.assigns.raffle.ticket_price},
+        ticket_params
+      )
 
     socket = assign(socket, :form, to_form(changeset, action: :validate))
 
@@ -147,10 +195,19 @@ defmodule RaffleyWeb.RaffleLive.Show do
     %{raffle: raffle, current_scope: scope} = socket.assigns
 
     case Tickets.create_ticket(scope, raffle, ticket_params) do
-      {:ok, _ticket} ->
+      {:ok, ticket} ->
         changeset = Ecto.Changeset.change(%Ticket{})
 
-        socket = assign(socket, :form, to_form(changeset))
+        # IO.inspect(socket.assigns.streams.tickets)
+
+        socket =
+          socket
+          |> assign(:form, to_form(changeset))
+          |> stream_insert(:tickets, ticket, at: 0)
+          |> update(:ticket_count, &(&1 + 1))
+          |> update(:ticket_sum, &(&1 + ticket.price))
+
+        # IO.inspect(socket.assigns.streams.tickets)
 
         {:noreply, socket}
 
