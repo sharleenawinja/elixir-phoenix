@@ -27,6 +27,10 @@ defmodule RaffleyWeb.RaffleLive.Show do
 
   def handle_params(%{"id" => id}, _uri, socket) do
     # IO.inspect(self(), label: "HANDLE PARAMS")
+    if connected?(socket) do
+      Raffles.subscribe(id)
+    end
+
     raffle = Raffles.get_raffle!(id)
 
     tickets = Raffles.list_tickets(raffle)
@@ -195,7 +199,7 @@ defmodule RaffleyWeb.RaffleLive.Show do
     %{raffle: raffle, current_scope: scope} = socket.assigns
 
     case Tickets.create_ticket(scope, raffle, ticket_params) do
-      {:ok, ticket} ->
+      {:ok, _ticket} ->
         changeset = Ecto.Changeset.change(%Ticket{})
 
         # IO.inspect(socket.assigns.streams.tickets)
@@ -203,9 +207,6 @@ defmodule RaffleyWeb.RaffleLive.Show do
         socket =
           socket
           |> assign(:form, to_form(changeset))
-          |> stream_insert(:tickets, ticket, at: 0)
-          |> update(:ticket_count, &(&1 + 1))
-          |> update(:ticket_sum, &(&1 + ticket.price))
 
         # IO.inspect(socket.assigns.streams.tickets)
 
@@ -216,5 +217,19 @@ defmodule RaffleyWeb.RaffleLive.Show do
 
         {:noreply, socket}
     end
+  end
+
+  def handle_info({:ticket_created, ticket}, socket) do
+    socket =
+      socket
+      |> stream_insert(:tickets, ticket, at: 0)
+      |> update(:ticket_count, &(&1 + 1))
+      |> update(:ticket_sum, &(&1 + ticket.price))
+
+    {:noreply, socket}
+  end
+
+  def handle_info({:raffle_updated, raffle}, socket) do
+    {:noreply, assign(socket, :raffle, raffle)}
   end
 end

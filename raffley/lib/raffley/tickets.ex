@@ -9,6 +9,7 @@ defmodule Raffley.Tickets do
   alias Raffley.Tickets.Ticket
   alias Raffley.Accounts.Scope
   alias Raffley.Raffles.Raffle
+  alias Raffley.Raffles
 
   @doc """
   Subscribes to scoped notifications about any ticket changes.
@@ -81,6 +82,7 @@ defmodule Raffley.Tickets do
            |> Ticket.changeset(attrs, scope)
            |> Repo.insert() do
       ticket = Repo.preload(ticket, :user)
+      Raffles.broadcast(raffle.id, {:ticket_created, ticket})
       broadcast_ticket(scope, {:created, ticket})
       {:ok, ticket}
     end

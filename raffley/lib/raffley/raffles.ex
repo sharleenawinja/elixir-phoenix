@@ -4,6 +4,14 @@ defmodule Raffley.Raffles do
 
   import Ecto.Query
 
+  def subscribe(raffle_id) do
+    Phoenix.PubSub.subscribe(Raffley.PubSub, "raffle:#{raffle_id}")
+  end
+
+  def broadcast(raffle_id, message) do
+    Phoenix.PubSub.broadcast(Raffley.PubSub, "raffle:#{raffle_id}", message)
+  end
+
   def list_raffles() do
     Repo.all(Raffle)
   end
