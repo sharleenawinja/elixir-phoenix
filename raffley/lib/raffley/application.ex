@@ -12,6 +12,7 @@ defmodule Raffley.Application do
       Raffley.Repo,
       {DNSCluster, query: Application.get_env(:raffley, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Raffley.PubSub},
+      RaffleyWeb.Presence,
       # Start a worker by calling: Raffley.Worker.start_link(arg)
       # {Raffley.Worker, arg},
       # Start to serve requests, typically the last entry

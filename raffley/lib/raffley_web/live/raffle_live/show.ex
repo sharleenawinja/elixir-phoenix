@@ -4,6 +4,7 @@ defmodule RaffleyWeb.RaffleLive.Show do
   alias Raffley.Raffles
   alias Raffley.Tickets
   alias Raffley.Tickets.Ticket
+  alias RaffleyWeb.Presence
 
   import RaffleyWeb.CustomComponents
 
@@ -27,9 +28,24 @@ defmodule RaffleyWeb.RaffleLive.Show do
 
   def handle_params(%{"id" => id}, _uri, socket) do
     # IO.inspect(self(), label: "HANDLE PARAMS")
+    %{current_scope: current_scope} = socket.assigns
+
     if connected?(socket) do
       Raffles.subscribe(id)
+
+      if current_scope do
+        {:ok, _} =
+          Presence.track(self(), topic(id), current_scope.user.username, %{
+            online_at: System.system_time(:second)
+          })
+      end
     end
+
+    presences =
+      Presence.list(topic(id))
+      |> Enum.map(fn {username, %{metas: metas}} ->
+        %{id: username, metas: metas}
+      end)
 
     raffle = Raffles.get_raffle!(id)
 
@@ -39,6 +55,7 @@ defmodule RaffleyWeb.RaffleLive.Show do
       socket
       |> assign(:raffle, raffle)
       |> stream(:tickets, tickets)
+      |> stream(:presences, presences)
       |> assign(:ticket_count, Enum.count(tickets))
       |> assign(:ticket_sum, Enum.sum_by(tickets, fn t -> t.price end))
       |> assign(:page_title, raffle.prize)
@@ -51,10 +68,17 @@ defmodule RaffleyWeb.RaffleLive.Show do
     {:noreply, socket}
   end
 
+  def topic(id) do
+    "raffle_watchers:#{id}"
+  end
+
   def render(assigns) do
     # IO.inspect(self(), label: "RENDER")
 
     ~H"""
+    <%!-- <pre class="mb-10">
+      {inspect(@presences, pretty: true)}
+    </pre> --%>
     <pre :if={false}>
     <%= inspect(@featured_raffles, pretty: true) %>
     </pre>
@@ -114,10 +138,25 @@ defmodule RaffleyWeb.RaffleLive.Show do
           </div>
           <div class="right">
             <.featured_raffles raffles={@featured_raffles} />
+            <.raffle_watchers :if={@current_scope} presences={@streams.presences} />
           </div>
         </div>
       </div>
     </Layouts.app>
+    """
+  end
+
+  def raffle_watchers(assigns) do
+    ~H"""
+    <section>
+      <h4>Who's Here?</h4>
+      <ul class="presences" id="raffle-watchers" phx-update="stream">
+        <li :for={{dom_id, %{id: username, metas: metas}} <- @presences} id={dom_id}>
+          <.icon name="hero-user-circle-solid" class="w-5 h-5" />
+          {username} ({length(metas)})
+        </li>
+      </ul>
+    </section>
     """
   end
 
