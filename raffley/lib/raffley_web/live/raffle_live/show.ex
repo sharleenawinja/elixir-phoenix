@@ -34,18 +34,14 @@ defmodule RaffleyWeb.RaffleLive.Show do
       Raffles.subscribe(id)
 
       if current_scope do
-        {:ok, _} =
-          Presence.track(self(), topic(id), current_scope.user.username, %{
-            online_at: System.system_time(:second)
-          })
+        Presence.track_user(id, current_scope)
+
+        Presence.subscribe(id)
       end
     end
 
     presences =
-      Presence.list(topic(id))
-      |> Enum.map(fn {username, %{metas: metas}} ->
-        %{id: username, metas: metas}
-      end)
+      Presence.list_users(id)
 
     raffle = Raffles.get_raffle!(id)
 
@@ -66,10 +62,6 @@ defmodule RaffleyWeb.RaffleLive.Show do
       end)
 
     {:noreply, socket}
-  end
-
-  def topic(id) do
-    "raffle_watchers:#{id}"
   end
 
   def render(assigns) do
@@ -276,5 +268,17 @@ defmodule RaffleyWeb.RaffleLive.Show do
 
   def handle_info({:raffle_updated, raffle}, socket) do
     {:noreply, assign(socket, :raffle, raffle)}
+  end
+
+  def handle_info({:user_joined, presence}, socket) do
+    {:noreply, stream_insert(socket, :presences, presence)}
+  end
+
+  def handle_info({:user_left, presence}, socket) do
+    if presence.metas == [] do
+      {:noreply, stream_delete(socket, :presences, presence)}
+    else
+      {:noreply, stream_insert(socket, :presences, presence)}
+    end
   end
 end
